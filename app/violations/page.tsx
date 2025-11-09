@@ -13,13 +13,10 @@ import {
   Download,
   ChevronLeft,
   ChevronRight,
-  Loader2,
 } from "lucide-react"
 import { Navbar } from "@/components/layout/navbar"
 import { PageHeader } from "@/components/ui/page-header"
 import { Button } from "@/components/ui/button"
-import { violationsService, filesService } from "@/lib/services"
-import type { Violation } from "@/lib/services"
 
 export default function ViolationsPage() {
   const router = useRouter()
@@ -27,55 +24,10 @@ export default function ViolationsPage() {
   const [sortDirection, setSortDirection] = useState("desc")
   const [mounted, setMounted] = useState(false)
   const [selectedRisk, setSelectedRisk] = useState<string | null>(null)
-  const [violations, setViolations] = useState<Violation[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string>("")
-  const [fileNameMap, setFileNameMap] = useState<Record<string, string>>({})
 
   useEffect(() => {
     setMounted(true)
   }, [])
-
-  // Fetch violations from backend
-  useEffect(() => {
-    if (!mounted) return
-
-    const fetchViolations = async () => {
-      setIsLoading(true)
-      setError("")
-      
-      try {
-        const filters = selectedRisk ? { risk_level: selectedRisk } : undefined
-        const data = await violationsService.getViolations(filters)
-        setViolations(data)
-
-        // Fetch file names for all violations
-        const fileIds = [...new Set(data.map(v => v.file_id))]
-        const filePromises = fileIds.map(id =>
-          filesService.getFileById(id).catch(() => ({ id, filename: 'Unknown' }))
-        )
-        const files = await Promise.all(filePromises)
-        
-        const nameMap: Record<string, string> = {}
-        files.forEach((file: any) => {
-          if (file && file.id) {
-            nameMap[file.id] = file.filename || 'Unknown'
-          }
-        })
-        setFileNameMap(nameMap)
-
-      } catch (err) {
-        console.error("Failed to fetch violations:", err)
-        setError("Failed to load violations. Please try again.")
-        // Set empty violations array on error
-        setViolations([])
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchViolations()
-  }, [mounted, selectedRisk])
 
     const handleSort = (column: string) => {
     if (sortColumn === column) {
@@ -86,37 +38,76 @@ export default function ViolationsPage() {
     }
   }
 
-  // Get file name for a violation
-  const getFileName = (violation: Violation): string => {
-    return fileNameMap[violation.file_id] || 'Unknown File'
-  }
+  // Sample violation data
+  const violations = [
+    {
+      id: 1,
+      fileName: "example.pdf",
+      match: 95,
+      website: "piratebay.com",
+      dateFound: "2024-01-20",
+      type: "document",
+      risk: "high",
+    },
+    {
+      id: 2,
+      fileName: "another-example.mp4",
+      match: 88,
+      website: "torrentz.eu",
+      dateFound: "2024-01-25",
+      type: "video",
+      risk: "medium",
+    },
+    {
+      id: 3,
+      fileName: "copyrighted-image.png",
+      match: 75,
+      website: "example-forum.net",
+      dateFound: "2024-01-28",
+      type: "image",
+      risk: "medium",
+    },
+    {
+      id: 4,
+      fileName: "product-manual.pdf",
+      match: 92,
+      website: "fileshare.org",
+      dateFound: "2024-02-03",
+      type: "document",
+      risk: "high",
+    },
+    {
+      id: 5,
+      fileName: "company-logo.svg",
+      match: 100,
+      website: "fakebrand.com",
+      dateFound: "2024-02-10",
+      type: "image",
+      risk: "critical",
+    },
+  ]
 
-  // Extract domain from URL
-  const getDomain = (url: string): string => {
-    try {
-      const urlObj = new URL(url.startsWith('http') ? url : `https://${url}`)
-      return urlObj.hostname.replace('www.', '')
-    } catch {
-      return url
-    }
-  }
+  // Filter violations based on selected risk level
+  const filteredViolations = selectedRisk 
+    ? violations.filter(v => v.risk === selectedRisk)
+    : violations
 
   // Sort violations based on current sort settings
-  const sortedViolations = [...violations].sort((a, b) => {
+  const sortedViolations = [...filteredViolations].sort((a, b) => {
     const factor = sortDirection === "asc" ? 1 : -1
 
     switch (sortColumn) {
       case "fileName":
-        return factor * getFileName(a).localeCompare(getFileName(b))
+        return factor * a.fileName.localeCompare(b.fileName)
       case "match":
-        return factor * (a.match_percentage - b.match_percentage)
+        return factor * (a.match - b.match)
       case "website":
-        return factor * getDomain(a.url).localeCompare(getDomain(b.url))
+        return factor * a.website.localeCompare(b.website)
       case "dateFound":
-        return factor * (new Date(a.detected_at).getTime() - new Date(b.detected_at).getTime())
+        return factor * (new Date(a.dateFound).getTime() - new Date(b.dateFound).getTime())
       case "risk":
         const riskOrder = { low: 1, medium: 2, high: 3, critical: 4 }
-        return factor * (riskOrder[a.risk_level as keyof typeof riskOrder] - riskOrder[b.risk_level as keyof typeof riskOrder])
+        return factor * (riskOrder[a.risk as keyof typeof riskOrder] - riskOrder[b.risk as keyof typeof riskOrder])
       default:
         return 0
     }
@@ -157,7 +148,7 @@ export default function ViolationsPage() {
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-yellow-400" />
               <span className="font-medium">
-                {isLoading ? "Loading..." : `Found ${violations.length} potential violation${violations.length !== 1 ? 's' : ''}`}
+                Found {filteredViolations.length} potential violations
               </span>
             </div>
             <div className="flex gap-2">
@@ -201,20 +192,6 @@ export default function ViolationsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={async () => {
-                  try {
-                    const blob = await violationsService.exportViolations(
-                      selectedRisk ? { risk_level: selectedRisk } : undefined
-                    )
-                    const url = window.URL.createObjectURL(blob)
-                    const a = document.createElement('a')
-                    a.href = url
-                    a.download = `violations-${new Date().toISOString().split('T')[0]}.csv`
-                    a.click()
-                  } catch (err) {
-                    console.error('Export failed:', err)
-                  }
-                }}
                 className="border-purple-700 bg-purple-900/30 hover:bg-purple-800/50 text-gray-300"
               >
                 <Download className="h-4 w-4 mr-1" /> Export
@@ -281,97 +258,65 @@ export default function ViolationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center">
-                      <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-teal-400" />
-                      <p className="text-gray-400">Loading violations...</p>
+                {sortedViolations.map((violation) => (
+                  <tr
+                    key={violation.id}
+                    className="border-t border-purple-800/50 hover:bg-purple-900/30 transition-all hover:translate-x-1"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-teal-400" />
+                        <span>{violation.fileName}</span>
+                      </div>
                     </td>
-                  </tr>
-                ) : error ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center">
-                      <AlertTriangle className="h-8 w-8 mx-auto mb-4 text-red-400" />
-                      <p className="text-red-400">{error}</p>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`font-medium ${
+                          violation.match >= 90
+                            ? "text-red-400"
+                            : violation.match >= 80
+                              ? "text-orange-400"
+                              : "text-yellow-400"
+                        }`}
+                      >
+                        {violation.match}%
+                      </span>
                     </td>
-                  </tr>
-                ) : sortedViolations.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center">
-                      <Shield className="h-8 w-8 mx-auto mb-4 text-gray-400" />
-                      <p className="text-gray-400">No violations found</p>
-                      <p className="text-sm text-gray-500 mt-2">Upload files and run a scan to detect violations</p>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        {violation.website}
+                        <ExternalLink className="h-3 w-3 text-gray-500" />
+                      </div>
                     </td>
-                  </tr>
-                ) : (
-                  sortedViolations.map((violation) => (
-                    <tr
-                      key={violation.id}
-                      className="border-t border-purple-800/50 hover:bg-purple-900/30 transition-all hover:translate-x-1"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <FileText className="h-4 w-4 text-teal-400" />
-                          <span>{getFileName(violation)}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`font-medium ${
-                            violation.match_percentage >= 90
-                              ? "text-red-400"
-                              : violation.match_percentage >= 80
-                                ? "text-orange-400"
-                                : "text-yellow-400"
-                          }`}
+                    <td className="px-4 py-3 text-gray-400">{new Date(violation.dateFound).toLocaleDateString()}</td>
+                    <td className="px-4 py-3">{getRiskBadge(violation.risk)}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-purple-700 bg-purple-900/30 hover:bg-purple-800/50 text-gray-300"
                         >
-                          {violation.match_percentage}%
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <a
-                          href={violation.url.startsWith('http') ? violation.url : `https://${violation.url}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-1 hover:text-teal-400 transition-colors"
+                          <Eye className="h-4 w-4 mr-1" /> View
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => router.push(`/takedown/${violation.id}`)}
+                          className="bg-gradient-to-r from-teal-500 to-purple-600 hover:from-teal-600 hover:to-purple-700 neon-button"
                         >
-                          {getDomain(violation.url)}
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </td>
-                      <td className="px-4 py-3 text-gray-400">
-                        {new Date(violation.detected_at).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-3">{getRiskBadge(violation.risk_level)}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => window.open(violation.url.startsWith('http') ? violation.url : `https://${violation.url}`, '_blank')}
-                            className="border-purple-700 bg-purple-900/30 hover:bg-purple-800/50 text-gray-300"
-                          >
-                            <Eye className="h-4 w-4 mr-1" /> View
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => router.push(`/takedown/${violation.id}`)}
-                            className="bg-gradient-to-r from-teal-500 to-purple-600 hover:from-teal-600 hover:to-purple-700 neon-button"
-                          >
-                            <Shield className="h-4 w-4 mr-1" /> Take Action
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
+                          <Shield className="h-4 w-4 mr-1" /> Take Action
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
 
           <div className="p-4 border-t border-purple-800 flex justify-between items-center">
             <div className="text-sm text-gray-400">
-              {isLoading ? "Loading..." : `Showing ${sortedViolations.length} result${sortedViolations.length !== 1 ? 's' : ''}`}
+              Showing {sortedViolations.length} of {violations.length} results
             </div>
             <div className="flex gap-2">
               <Button

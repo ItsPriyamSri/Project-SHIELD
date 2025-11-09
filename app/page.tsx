@@ -5,17 +5,17 @@ import Link from "next/link"
 import { Shield, ArrowRight, CheckCircle, Lock, Search } from "lucide-react"
 import { Navbar } from "@/components/layout/navbar"
 import { Button } from "@/components/ui/button"
-import { useAuth } from "@/components/auth-provider"
+import { useUser } from '@auth0/nextjs-auth0/client'
 
 export default function HomePage() {
-  const { isAuthenticated } = useAuth()
+  const { user, isLoading } = useUser()
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  if (!mounted) {
+  if (!mounted || isLoading) {
     return null
   }
 
@@ -36,29 +36,58 @@ export default function HomePage() {
             </div>
           </div>
 
-          <h1 className="text-5xl font-bold mb-6 bg-gradient-to-r from-teal-400 via-cyan-300 to-purple-500 bg-clip-text text-transparent">
-            Protect Your Intellectual Property
-          </h1>
-          <p className="text-xl text-gray-300 mb-10 max-w-2xl">
-            Project Shield uses advanced AI to scan the web for unauthorized use of your content and helps you take
-            immediate action.
-          </p>
+          {user ? (
+            <>
+              <h1 className="text-5xl font-bold mb-6 bg-gradient-to-r from-teal-400 via-cyan-300 to-purple-500 bg-clip-text text-transparent">
+                Welcome back, {user.name?.split(' ')[0] || 'User'}!
+              </h1>
+              <p className="text-xl text-gray-300 mb-10 max-w-2xl">
+                Your intellectual property is protected with Project Shield. Continue monitoring your content or upload new files to scan.
+              </p>
 
-          <div className="flex gap-4 mb-16">
-            <Link href={isAuthenticated ? "/upload" : "/signup"}>
-              <Button className="bg-gradient-to-r from-teal-500 to-purple-600 hover:from-teal-600 hover:to-purple-700 neon-button px-8 py-6 text-lg">
-                {isAuthenticated ? "Get Started" : "Sign Up Free"} <ArrowRight className="ml-2 h-5 w-5" />
-              </Button>
-            </Link>
-            <Link href="#features">
-              <Button
-                variant="outline"
-                className="border-purple-700 bg-purple-900/30 hover:bg-purple-800/50 text-gray-300 px-8 py-6 text-lg"
-              >
-                Learn More
-              </Button>
-            </Link>
-          </div>
+              <div className="flex gap-4 mb-16">
+                <Link href="/dashboard">
+                  <Button className="bg-gradient-to-r from-teal-500 to-purple-600 hover:from-teal-600 hover:to-purple-700 neon-button px-8 py-6 text-lg">
+                    View Dashboard <ArrowRight className="ml-2 h-5 w-5" />
+                  </Button>
+                </Link>
+                <Link href="/upload">
+                  <Button
+                    variant="outline"
+                    className="border-purple-700 bg-purple-900/30 hover:bg-purple-800/50 text-gray-300 px-8 py-6 text-lg"
+                  >
+                    Upload Content
+                  </Button>
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <h1 className="text-5xl font-bold mb-6 bg-gradient-to-r from-teal-400 via-cyan-300 to-purple-500 bg-clip-text text-transparent">
+                Protect Your Intellectual Property
+              </h1>
+              <p className="text-xl text-gray-300 mb-10 max-w-2xl">
+                Project Shield uses advanced AI to scan the web for unauthorized use of your content and helps you take
+                immediate action.
+              </p>
+
+              <div className="flex gap-4 mb-16">
+                <Link href="/login">
+                  <Button className="bg-gradient-to-r from-teal-500 to-purple-600 hover:from-teal-600 hover:to-purple-700 neon-button px-8 py-6 text-lg">
+                    Sign Up Free <ArrowRight className="ml-2 h-5 w-5" />
+                  </Button>
+                </Link>
+                <Link href="#features">
+                  <Button
+                    variant="outline"
+                    className="border-purple-700 bg-purple-900/30 hover:bg-purple-800/50 text-gray-300 px-8 py-6 text-lg"
+                  >
+                    Learn More
+                  </Button>
+                </Link>
+              </div>
+            </>
+          )}
 
           <div className="section-divider w-full"></div>
 
@@ -154,13 +183,18 @@ export default function HomePage() {
 
           {/* CTA Section */}
           <div className="mt-24 bg-gradient-to-r from-teal-900/30 to-purple-900/30 p-10 rounded-xl border border-purple-800 w-full">
-            <h2 className="text-3xl font-bold mb-4">Ready to protect your content?</h2>
+            <h2 className="text-3xl font-bold mb-4">
+              {user ? "Continue Protecting Your Content" : "Ready to protect your content?"}
+            </h2>
             <p className="text-xl text-gray-300 mb-8 max-w-2xl mx-auto">
-              Join thousands of creators who trust Project Shield to defend their intellectual property
+              {user 
+                ? "Access your dashboard to monitor violations and upload new content for protection"
+                : "Join thousands of creators who trust Project Shield to defend their intellectual property"
+              }
             </p>
-            <Link href={isAuthenticated ? "/upload" : "/signup"}>
+            <Link href={user ? "/dashboard" : "/login"}>
               <Button className="bg-gradient-to-r from-teal-500 to-purple-600 hover:from-teal-600 hover:to-purple-700 neon-button px-8 py-6 text-lg">
-                {isAuthenticated ? "Go to Dashboard" : "Start Free Trial"} <ArrowRight className="ml-2 h-5 w-5" />
+                {user ? "Go to Dashboard" : "Start Free Trial"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             </Link>
           </div>

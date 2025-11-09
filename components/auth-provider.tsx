@@ -4,8 +4,6 @@ import type React from "react"
 
 import { createContext, useContext, useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import authService, { type User as APIUser } from "@/lib/services/auth.service"
-import { APIError } from "@/lib/api"
 
 type User = {
   id: string
@@ -16,7 +14,7 @@ type User = {
 type AuthContextType = {
   user: User
   login: (email: string, password: string) => Promise<void>
-  signup: (email: string, password: string, name?: string) => Promise<void>
+  signup: (email: string, password: string) => Promise<void>
   logout: () => void
   isLoading: boolean
   isAuthenticated: boolean
@@ -32,28 +30,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Check if user is logged in on initial load
   useEffect(() => {
-    const checkAuth = async () => {
+    const checkAuth = () => {
       // Only run on client-side
       if (typeof window === "undefined") return
 
       try {
-        // Check if auth token exists
-        if (authService.isAuthenticated()) {
-          // Try to fetch current user from backend
-          const userData = await authService.getCurrentUser()
-          setUser({
-            id: userData.id,
-            name: userData.full_name || userData.email.split('@')[0],
-            email: userData.email,
-          })
+        // In a real app, you would check for a token in localStorage
+        const userDataStr = localStorage.getItem("user")
+
+        if (userDataStr) {
+          const userData = JSON.parse(userDataStr)
+          setUser(userData)
           setIsAuthenticated(true)
         }
       } catch (error) {
         console.error("Auth check failed:", error)
-        // If there's an error, clear auth data
-        authService.logout()
-        setUser(null)
-        setIsAuthenticated(false)
+        // If there's an error, clear any potentially corrupted auth data
+        localStorage.removeItem("user")
       } finally {
         setIsLoading(false)
       }
@@ -70,60 +63,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string) => {
     setIsLoading(true)
     try {
-      // Call backend login API
-      const response = await authService.login({ email, password })
-      
+      // In a real app, you would make an API call to your backend
+      // For demo purposes, we'll simulate a successful login
       const userData = {
-        id: response.user.id,
-        name: response.user.full_name || response.user.email.split('@')[0],
-        email: response.user.email,
+        id: "1",
+        name: "User Smith",
+        email: email,
       }
+
+      // Store user data in localStorage
+      localStorage.setItem("user", JSON.stringify(userData))
 
       setUser(userData)
       setIsAuthenticated(true)
     } catch (error) {
       console.error("Login failed:", error)
-      if (error instanceof APIError) {
-        throw new Error(error.message)
-      }
-      throw new Error("Login failed. Please try again.")
+      throw error
     } finally {
       setIsLoading(false)
     }
   }
 
-  const signup = async (email: string, password: string, name?: string) => {
+  const signup = async (email: string, password: string) => {
     setIsLoading(true)
     try {
-      // Call backend register API
-      const response = await authService.register({
-        email,
-        password,
-        full_name: name
-      })
-      
+      // In a real app, you would make an API call to create the account
+      // For demo purposes, we'll simulate a successful signup
       const userData = {
-        id: response.user.id,
-        name: response.user.full_name || response.user.email.split('@')[0],
-        email: response.user.email,
+        id: "1",
+        name: "User Smith",
+        email: email,
       }
+
+      // Store user data in localStorage
+      localStorage.setItem("user", JSON.stringify(userData))
 
       setUser(userData)
       setIsAuthenticated(true)
     } catch (error) {
       console.error("Signup failed:", error)
-      if (error instanceof APIError) {
-        throw new Error(error.message)
-      }
-      throw new Error("Signup failed. Please try again.")
+      throw error
     } finally {
       setIsLoading(false)
     }
   }
 
   const logout = () => {
-    // Clear auth data from backend service
-    authService.logout()
+    // Clear auth data
+    localStorage.removeItem("user")
     setUser(null)
     setIsAuthenticated(false)
 
