@@ -42,7 +42,7 @@ export async function login(credentials: LoginCredentials): Promise<AuthResponse
   formData.append('username', credentials.email);
   formData.append('password', credentials.password);
 
-  const response = await api.post<AuthResponse>('/api/auth/login', formData.toString(), {
+  const response = await api.post<AuthResponse>('/api/v1/auth/login', formData.toString(), {
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
@@ -58,7 +58,7 @@ export async function login(credentials: LoginCredentials): Promise<AuthResponse
  * Register new user
  */
 export async function register(data: RegisterData): Promise<AuthResponse> {
-  const response = await api.post<AuthResponse>('/api/auth/register', data);
+  const response = await api.post<AuthResponse>('/api/v1/auth/register', data);
 
   // Store token
   setAuthToken(response.access_token);
@@ -77,7 +77,7 @@ export function logout(): void {
  * Get current user profile
  */
 export async function getCurrentUser(): Promise<User> {
-  return api.get<User>('/api/auth/me');
+  return api.get<User>('/api/v1/auth/me');
 }
 
 /**

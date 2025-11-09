@@ -3,18 +3,29 @@
 import type React from "react"
 
 import { useState, useEffect } from "react"
-import { Upload, FileText, Image, Video, File, X, ArrowRight, Shield } from "lucide-react"
+import { Upload, FileText, Image, Video, File, X, ArrowRight, Shield, AlertCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/layout/navbar"
 import { PageHeader } from "@/components/ui/page-header"
 import { Button } from "@/components/ui/button"
+import { filesService, scansService } from "@/lib/services"
+import { APIError } from "@/lib/api"
+
+interface FileWithProgress {
+  file: File
+  progress: number
+  uploaded: boolean
+  fileId?: string
+  error?: string
+}
 
 export default function UploadPage() {
   const router = useRouter()
-  const [files, setFiles] = useState<File[]>([])
+  const [files, setFiles] = useState<FileWithProgress[]>([])
   const [isDragging, setIsDragging] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const [uploadError, setUploadError] = useState<string>("")
 
   useEffect(() => {
     setMounted(true)
@@ -34,24 +45,33 @@ export default function UploadPage() {
     setIsDragging(false)
 
     if (e.dataTransfer.files) {
-      const newFiles = Array.from(e.dataTransfer.files)
+      const newFiles = Array.from(e.dataTransfer.files).map(file => ({
+        file,
+        progress: 0,
+        uploaded: false
+      }))
       setFiles((prev) => [...prev, ...newFiles])
     }
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      const newFiles = Array.from(e.target.files)
+      const newFiles = Array.from(e.target.files).map(file => ({
+        file,
+        progress: 0,
+        uploaded: false
+      }))
       setFiles((prev) => [...prev, ...newFiles])
     }
   }
 
   const removeFile = (index: number) => {
+    if (isUploading) return // Don't allow removal during upload
     setFiles((prev) => prev.filter((_, i) => i !== index))
   }
 
-  const getFileIcon = (file: File) => {
-    const type = file.type.split("/")[0]
+  const getFileIcon = (fileType: string, fileName: string) => {
+    const type = fileType.split("/")[0]
     switch (type) {
       case "image":
         return <Image className="h-6 w-6 text-teal-400" />
@@ -59,7 +79,7 @@ export default function UploadPage() {
         return <Video className="h-6 w-6 text-purple-400" />
       case "text":
       case "application":
-        if (file.name.endsWith(".pdf")) {
+        if (fileName.endsWith(".pdf")) {
           return <FileText className="h-6 w-6 text-red-400" />
         }
         return <File className="h-6 w-6 text-blue-400" />
@@ -71,12 +91,47 @@ export default function UploadPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsUploading(true)
+    setUploadError("")
 
-    // Simulate upload delay
-    setTimeout(() => {
+    try {
+      // Upload all files with progress tracking
+      const uploadPromises = files.map((fileWrapper, index) => {
+        return filesService.uploadFile(fileWrapper.file, (progress) => {
+          setFiles(prev => prev.map((f, i) =>
+            i === index ? { ...f, progress } : f
+          ))
+        })
+      })
+
+      const uploadResults = await Promise.all(uploadPromises)
+      
+      // Mark all files as uploaded and store their IDs
+      setFiles(prev => prev.map((f, i) => ({
+        ...f,
+        uploaded: true,
+        progress: 100,
+        fileId: uploadResults[i].id
+      })))
+
+      // Create scan session with uploaded file IDs
+      const fileIds = uploadResults.map(result => result.id)
+      const scan = await scansService.createScan({ file_ids: fileIds })
+      
+      // Start the scan
+      await scansService.startScan(scan.id)
+
+      // Navigate to searching page with scan ID
+      router.push(`/searching?scanId=${scan.id}`)
+      
+    } catch (error) {
+      console.error("Upload/Scan failed:", error)
+      if (error instanceof APIError) {
+        setUploadError(error.message)
+      } else {
+        setUploadError("Upload failed. Please try again.")
+      }
       setIsUploading(false)
-      router.push("/searching")
-    }, 2000)
+    }
   }
 
   // Return a loading state or null during server-side rendering
@@ -137,28 +192,57 @@ export default function UploadPage() {
                     Selected Files ({files.length})
                   </h3>
                   <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2">
-                    {files.map((file, index) => (
+                    {files.map((fileWrapper, index) => (
                       <div
                         key={index}
                         className="flex items-center justify-between bg-purple-900/30 rounded-lg p-3 border border-purple-800 hover-card"
                       >
-                        <div className="flex items-center gap-3">
-                          {getFileIcon(file)}
-                          <div>
-                            <p className="font-medium truncate max-w-[300px]">{file.name}</p>
-                            <p className="text-xs text-gray-400">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                        <div className="flex items-center gap-3 flex-1">
+                          {getFileIcon(fileWrapper.file.type, fileWrapper.file.name)}
+                          <div className="flex-1">
+                            <p className="font-medium truncate max-w-[300px]">{fileWrapper.file.name}</p>
+                            <p className="text-xs text-gray-400">
+                              {(fileWrapper.file.size / 1024 / 1024).toFixed(2)} MB
+                            </p>
+                            {isUploading && (
+                              <div className="mt-2">
+                                <div className="flex justify-between text-xs mb-1">
+                                  <span className="text-gray-400">
+                                    {fileWrapper.uploaded ? "Uploaded" : "Uploading..."}
+                                  </span>
+                                  <span className="text-teal-400">{Math.round(fileWrapper.progress)}%</span>
+                                </div>
+                                <div className="w-full h-1.5 bg-purple-900/50 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-gradient-to-r from-teal-500 to-purple-500 transition-all duration-300"
+                                    style={{ width: `${fileWrapper.progress}%` }}
+                                  ></div>
+                                </div>
+                              </div>
+                            )}
+                            {fileWrapper.error && (
+                              <p className="text-xs text-red-400 mt-1">{fileWrapper.error}</p>
+                            )}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => removeFile(index)}
-                          className="text-gray-400 hover:text-red-400 transition-colors"
-                        >
-                          <X className="h-5 w-5" />
-                        </button>
+                        {!isUploading && (
+                          <button
+                            type="button"
+                            onClick={() => removeFile(index)}
+                            className="text-gray-400 hover:text-red-400 transition-colors ml-2"
+                          >
+                            <X className="h-5 w-5" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
+                  {uploadError && (
+                    <div className="mt-4 p-3 bg-red-900/20 border border-red-800 rounded-lg flex items-start gap-2">
+                      <AlertCircle className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" />
+                      <p className="text-sm text-red-400">{uploadError}</p>
+                    </div>
+                  )}
                   <div className="mt-6 flex justify-end">
                     <Button
                       type="submit"
@@ -240,7 +324,7 @@ export default function UploadPage() {
                 <li>Upload original, high-quality files</li>
                 <li>Include metadata when possible</li>
                 <li>Group related files together</li>
-                <li>Maximum file size: 500MB per file</li>
+                <li>Maximum file size: 200MB per file</li>
               </ul>
             </div>
           </div>

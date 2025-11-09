@@ -30,7 +30,7 @@ export async function uploadFile(
   file: File,
   onProgress?: (progress: number) => void
 ): Promise<UploadedFile> {
-  return api.upload('/api/files/upload', file, onProgress);
+  return api.upload('/api/v1/files/upload', file, onProgress);
 }
 
 /**
@@ -55,21 +55,21 @@ export async function uploadFiles(
  * Get all uploaded files for current user
  */
 export async function getUserFiles(): Promise<UploadedFile[]> {
-  return api.get<UploadedFile[]>('/api/files/');
+  return api.get<UploadedFile[]>('/api/v1/files/');
 }
 
 /**
  * Get a specific file by ID
  */
 export async function getFileById(fileId: string): Promise<UploadedFile> {
-  return api.get<UploadedFile>(`/api/files/${fileId}`);
+  return api.get<UploadedFile>(`/api/v1/files/${fileId}`);
 }
 
 /**
  * Delete a file
  */
 export async function deleteFile(fileId: string): Promise<void> {
-  return api.delete(`/api/files/${fileId}`);
+  return api.delete(`/api/v1/files/${fileId}`);
 }
 
 /**
@@ -80,7 +80,7 @@ export async function getFileStats(): Promise<{
   total_size: number;
   by_type: Record<string, number>;
 }> {
-  return api.get('/api/files/stats');
+  return api.get('/api/v1/files/stats');
 }
 
 const filesService = {

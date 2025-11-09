@@ -54,21 +54,21 @@ export async function getViolations(filters?: ViolationFilters): Promise<Violati
   }
   
   const query = params.toString();
-  return api.get<Violation[]>(`/api/violations/${query ? `?${query}` : ''}`);
+  return api.get<Violation[]>(`/api/v1/violations/${query ? `?${query}` : ''}`);
 }
 
 /**
  * Get violation by ID
  */
 export async function getViolationById(violationId: string): Promise<Violation> {
-  return api.get<Violation>(`/api/violations/${violationId}`);
+  return api.get<Violation>(`/api/v1/violations/${violationId}`);
 }
 
 /**
  * Get violations for a specific scan
  */
 export async function getViolationsByScan(scanId: string): Promise<Violation[]> {
-  return api.get<Violation[]>(`/api/scans/${scanId}/violations`);
+  return api.get<Violation[]>(`/api/v1/scans/${scanId}/violations`);
 }
 
 /**
@@ -78,21 +78,21 @@ export async function updateViolationStatus(
   violationId: string,
   status: Violation['status']
 ): Promise<Violation> {
-  return api.patch<Violation>(`/api/violations/${violationId}`, { status });
+  return api.patch<Violation>(`/api/v1/violations/${violationId}`, { status });
 }
 
 /**
  * Dismiss a violation
  */
 export async function dismissViolation(violationId: string): Promise<void> {
-  return api.post(`/api/violations/${violationId}/dismiss`);
+  return api.post(`/api/v1/violations/${violationId}/dismiss`);
 }
 
 /**
  * Get violation statistics
  */
 export async function getViolationStats(): Promise<ViolationStats> {
-  return api.get<ViolationStats>('/api/violations/stats');
+  return api.get<ViolationStats>('/api/v1/violations/stats');
 }
 
 /**
@@ -110,7 +110,7 @@ export async function exportViolations(filters?: ViolationFilters): Promise<Blob
   
   const query = params.toString();
   const response = await fetch(
-    `${api.get === undefined ? '' : '/api/violations/export'}${query ? `?${query}` : ''}`,
+    `${api.get === undefined ? '' : '/api/v1/violations/export'}${query ? `?${query}` : ''}`,
     {
       headers: {
         Authorization: `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('authToken') : ''}`,

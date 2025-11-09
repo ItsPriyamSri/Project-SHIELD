@@ -12,11 +12,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useUser } from '@auth0/nextjs-auth0/client'
+import { useAuth } from "@/components/auth-provider"
 
 export function Navbar() {
   const pathname = usePathname()
-  const { user, isLoading } = useUser()
+  const { user, logout, isAuthenticated } = useAuth()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
 
@@ -36,7 +36,7 @@ export function Navbar() {
         { href: "/dashboard", label: "Dashboard", icon: <BarChart2 className="h-4 w-4 md:mr-2" /> },
       ]
 
-  if (!mounted || isLoading) {
+  if (!mounted) {
     return null
   }
 
@@ -78,7 +78,7 @@ export function Navbar() {
             </Link>
           ))}
 
-          {user ? (
+          {isAuthenticated ? (
             <>
               {!isLandingPage && (
                 <Link href="/notifications" className="relative text-gray-300 hover:text-teal-400">
@@ -92,18 +92,18 @@ export function Navbar() {
               <DropdownMenu>
                 <DropdownMenuTrigger className="focus:outline-none">
                   <div className="h-8 w-8 rounded-full bg-gradient-to-r from-teal-400 to-purple-500 flex items-center justify-center cursor-pointer hover:shadow-glow transition-all">
-                    <span className="text-xs font-bold text-black">{user?.name?.slice(0, 2).toUpperCase() || "US"}</span>
+                    <span className="text-xs font-bold text-black">{user?.name.slice(0, 2).toUpperCase() || "US"}</span>
                   </div>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56 bg-purple-900/90 border border-purple-800 text-white">
                   <div className="flex items-center justify-start gap-2 p-2">
                     <div className="h-8 w-8 rounded-full bg-gradient-to-r from-teal-400 to-purple-500 flex items-center justify-center">
                       <span className="text-xs font-bold text-black">
-                        {user?.name?.slice(0, 2).toUpperCase() || "US"}
+                        {user?.name.slice(0, 2).toUpperCase() || "US"}
                       </span>
                     </div>
                     <div className="flex flex-col">
-                      <p className="text-sm font-medium">{user?.name || "User"}</p>
+                      <p className="text-sm font-medium">{user?.name || "User Smith"}</p>
                       <p className="text-xs text-gray-400">{user?.email || "user@example.com"}</p>
                     </div>
                   </div>
@@ -121,11 +121,12 @@ export function Navbar() {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="bg-purple-800" />
-                  <DropdownMenuItem className="hover:bg-purple-800 cursor-pointer text-red-400 hover:text-red-300">
-                    <a href="/auth/logout" className="flex items-center w-full">
-                      <LogOut className="mr-2 h-4 w-4" />
-                      <span>Log out</span>
-                    </a>
+                  <DropdownMenuItem
+                    className="hover:bg-purple-800 cursor-pointer text-red-400 hover:text-red-300"
+                    onClick={logout}
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    <span>Log out</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -176,7 +177,7 @@ export function Navbar() {
                 </Link>
               ))}
 
-              {!isLandingPage && user && (
+              {!isLandingPage && isAuthenticated && (
                 <Link
                   href="/notifications"
                   className="flex items-center text-sm p-2 rounded text-gray-300 hover:text-teal-400 hover:bg-purple-900/30"
@@ -190,7 +191,7 @@ export function Navbar() {
                 </Link>
               )}
 
-              {user ? (
+              {isAuthenticated ? (
                 <>
                   <Link
                     href="/dashboard"
@@ -208,14 +209,16 @@ export function Navbar() {
                     <Settings className="h-4 w-4 mr-2" />
                     <span>Settings</span>
                   </Link>
-                  <a
-                    href="/auth/logout"
+                  <button
                     className="flex items-center text-sm p-2 rounded text-red-400 hover:text-red-300 hover:bg-purple-900/30 w-full"
-                    onClick={() => setIsMenuOpen(false)}
+                    onClick={() => {
+                      logout()
+                      setIsMenuOpen(false)
+                    }}
                   >
                     <LogOut className="h-4 w-4 mr-2" />
                     <span>Log out</span>
-                  </a>
+                  </button>
                 </>
               ) : (
                 <div className="flex flex-col space-y-2 pt-2 border-t border-purple-900/50">

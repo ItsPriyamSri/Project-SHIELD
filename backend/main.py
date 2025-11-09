@@ -20,8 +20,12 @@ import json
 from config import settings
 from database.connection import connect_to_mongo, close_mongo_connection, get_database
 from database.operations import DatabaseOperations
+from database.mock_db import mock_db
 from services.scan_orchestrator import ScanOrchestrator
 from services.dmca_generator import DMCAGenerator
+
+# Global flag for database availability
+USE_MOCK_DB = False
 
 # Setup logging
 logging.basicConfig(
@@ -44,9 +48,18 @@ dmca_generator = DMCAGenerator(api_key=settings.gemini_api_key)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Handle application startup and shutdown"""
+    global USE_MOCK_DB
     # Startup
     logger.info("🚀 Starting SHIELD Backend...")
-    await connect_to_mongo()
+    try:
+        await connect_to_mongo()
+        logger.info("✅ MongoDB connected!")
+        USE_MOCK_DB = False
+    except Exception as e:
+        logger.warning(f"⚠️  MongoDB unavailable: {str(e)[:100]}")
+        logger.warning("⚠️  Running in TEST MODE with in-memory storage")
+        logger.warning("⚠️  Data will NOT persist between restarts")
+        USE_MOCK_DB = True
     logger.info("✅ SHIELD Backend ready!")
     yield
     # Shutdown
@@ -76,6 +89,8 @@ app.add_middleware(
 
 def get_db_ops():
     """Get database operations instance"""
+    if USE_MOCK_DB:
+        return mock_db
     db = get_database()
     return DatabaseOperations(db)
 
@@ -147,19 +162,209 @@ async def root():
         "health": "/health"
     }
 
+# === AUTHENTICATION ENDPOINTS (MOCK FOR TESTING) ===
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    full_name: Optional[str] = None
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str
+    user: dict
+
+
+@app.post("/api/v1/auth/login", response_model=AuthResponse)
+async def login(
+    username: str = Form(...),
+    password: str = Form(...),
+    db_ops: DatabaseOperations = Depends(get_db_ops)
+):
+    """
+    Mock login endpoint for testing.
+    Returns a fake JWT token and user info.
+    """
+    # For testing, accept any credentials
+    user_id = hashlib.md5(username.encode()).hexdigest()[:12]
+    token = f"test_token_{user_id}_{uuid.uuid4().hex[:16]}"
+    
+    user_data = {
+        'id': user_id,
+        'email': username,
+        'full_name': username.split('@')[0] if '@' in username else username,
+        'created_at': datetime.utcnow().isoformat()
+    }
+    
+    logger.info(f"User logged in: {username}")
+    
+    return AuthResponse(
+        access_token=token,
+        token_type="Bearer",
+        user=user_data
+    )
+
+
+@app.post("/api/v1/auth/register", response_model=AuthResponse)
+async def register(
+    request: RegisterRequest,
+    db_ops: DatabaseOperations = Depends(get_db_ops)
+):
+    """
+    Mock registration endpoint for testing.
+    Returns a fake JWT token and user info.
+    """
+    # For testing, auto-register any user
+    user_id = hashlib.md5(request.email.encode()).hexdigest()[:12]
+    token = f"test_token_{user_id}_{uuid.uuid4().hex[:16]}"
+    
+    user_data = {
+        'id': user_id,
+        'email': request.email,
+        'full_name': request.full_name or request.email.split('@')[0],
+        'created_at': datetime.utcnow().isoformat()
+    }
+    
+    logger.info(f"User registered: {request.email}")
+    
+    return AuthResponse(
+        access_token=token,
+        token_type="Bearer",
+        user=user_data
+    )
+
+
+@app.get("/api/v1/auth/me")
+async def get_current_user():
+    """
+    Mock current user endpoint for testing.
+    Returns a fake user based on token.
+    """
+    # For testing, return a generic user
+    return {
+        'id': 'test_user_123',
+        'email': 'test@example.com',
+        'full_name': 'Test User',
+        'created_at': datetime.utcnow().isoformat()
+    }
+
+
+
+# === TEST DATA SEEDING ENDPOINT ===
+
+@app.post("/api/v1/test/seed-data")
+async def seed_test_data(db_ops: DatabaseOperations = Depends(get_db_ops)):
+    """
+    Seed the database with test data for testing the UI.
+    Creates sample files, scans, violations, and takedown notices.
+    """
+    user_id = 'test_user_123'
+    
+    # Create sample files
+    file_ids = []
+    sample_files = [
+        {'filename': 'company-logo.png', 'content_type': 'image/png', 'size': 1200000},
+        {'filename': 'product-video.mp4', 'content_type': 'video/mp4', 'size': 24500000},
+        {'filename': 'whitepaper.pdf', 'content_type': 'application/pdf', 'size': 3800000},
+    ]
+    
+    for file_data in sample_files:
+        file_id = await db_ops.create_content_file({
+            'user_id': user_id,
+            'filename': file_data['filename'],
+            'content_type': file_data['content_type'],
+            'size': file_data['size'],
+            'storage_path': f'/tmp/{file_data["filename"]}',
+            'file_hash': hashlib.md5(file_data['filename'].encode()).hexdigest(),
+            'status': 'uploaded',
+            'created_at': datetime.utcnow()
+        })
+        file_ids.append(file_id)
+    
+    # Create sample violations
+    violations_data = [
+        {
+            'user_id': user_id,
+            'file_id': file_ids[0],
+            'file_name': 'company-logo.png',
+            'match_percentage': 100.0,
+            'website': 'fakebrand.com',
+            'url': 'https://fakebrand.com/stolen-logo.png',
+            'date_found': datetime(2024, 2, 10),
+            'risk_level': 'critical',
+            'status': 'detected',
+            'platform': 'website'
+        },
+        {
+            'user_id': user_id,
+            'file_id': file_ids[2],
+            'file_name': 'whitepaper.pdf',
+            'match_percentage': 95.0,
+            'website': 'piratebay.com',
+            'url': 'https://piratebay.com/docs/whitepaper.pdf',
+            'date_found': datetime(2024, 1, 20),
+            'risk_level': 'high',
+            'status': 'detected',
+            'platform': 'file_sharing'
+        },
+        {
+            'user_id': user_id,
+            'file_id': file_ids[1],
+            'file_name': 'product-video.mp4',
+            'match_percentage': 88.0,
+            'website': 'torrentz.eu',
+            'url': 'https://torrentz.eu/video/product.mp4',
+            'date_found': datetime(2024, 1, 25),
+            'risk_level': 'medium',
+            'status': 'detected',
+            'platform': 'torrent'
+        },
+    ]
+    
+    violation_ids = []
+    for v_data in violations_data:
+        v_id = await db_ops.create_violation(v_data)
+        violation_ids.append(v_id)
+    
+    logger.info(f"✅ Seeded {len(file_ids)} files and {len(violation_ids)} violations")
+    
+    return {
+        'status': 'success',
+        'message': f'Created {len(file_ids)} files and {len(violation_ids)} violations',
+        'file_ids': file_ids,
+        'violation_ids': violation_ids
+    }
+
 
 # === FILE UPLOAD ENDPOINTS ===
 
 @app.post("/api/v1/files/upload", response_model=List[FileUploadResponse])
 async def upload_files(
-    files: List[UploadFile] = File(...),
-    user_id: str = Form(...),
+    file: UploadFile = File(None),
+    files: List[UploadFile] = File(None),
+    user_id: Optional[str] = Form(None),
     db_ops: DatabaseOperations = Depends(get_db_ops)
 ):
     """
-    Upload multiple files (images, videos, documents, archives).
-    Matches frontend upload functionality.
+    Upload single or multiple files (images, videos, documents, archives).
+    Accepts 'file' (single) or 'files' (multiple) parameter.
+    user_id is optional - defaults to 'test_user' for testing
     """
+    # Use test user if not provided
+    if not user_id:
+        user_id = 'test_user_123'
+    
+    # Handle both single file and multiple files
+    if file and not files:
+        files = [file]
+    elif not files:
+        raise HTTPException(400, "No files provided")
     uploaded_files = []
     
     try:
@@ -264,9 +469,10 @@ async def delete_file(
 async def start_scan(
     request: ScanStartRequest,
     background_tasks: BackgroundTasks,
-    user_id: str = Form(...),
     db_ops: DatabaseOperations = Depends(get_db_ops)
 ):
+    # Use test user for all requests
+    user_id = 'test_user_123'
     """
     Start copyright violation scan.
     Returns immediately with session_id for WebSocket tracking.
@@ -482,9 +688,12 @@ async def dismiss_violation(
 @app.post("/api/v1/takedowns/generate", response_model=DMCAResponse)
 async def generate_dmca_notice(
     request: DMCAGenerateRequest,
-    user_id: str = Form(...),
+    user_id: Optional[str] = Form(None),
     db_ops: DatabaseOperations = Depends(get_db_ops)
 ):
+    # Use test user if not provided
+    if not user_id:
+        user_id = 'test_user_123'
     """Generate DMCA takedown notice using Gemini AI"""
     try:
         # Get violation details

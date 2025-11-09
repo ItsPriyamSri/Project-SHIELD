@@ -47,35 +47,35 @@ export interface TakedownStats {
 export async function generateTakedown(
   request: GenerateTakedownRequest
 ): Promise<TakedownNotice> {
-  return api.post<TakedownNotice>('/api/takedown/generate', request);
+  return api.post<TakedownNotice>('/api/v1/takedown/generate', request);
 }
 
 /**
  * Get takedown notice by ID
  */
 export async function getTakedownById(takedownId: string): Promise<TakedownNotice> {
-  return api.get<TakedownNotice>(`/api/takedown/${takedownId}`);
+  return api.get<TakedownNotice>(`/api/v1/takedown/${takedownId}`);
 }
 
 /**
  * Get all takedown notices for current user
  */
 export async function getUserTakedowns(): Promise<TakedownNotice[]> {
-  return api.get<TakedownNotice[]>('/api/takedown/');
+  return api.get<TakedownNotice[]>('/api/v1/takedown/');
 }
 
 /**
  * Get takedown notice for a specific violation
  */
 export async function getTakedownByViolation(violationId: string): Promise<TakedownNotice> {
-  return api.get<TakedownNotice>(`/api/violations/${violationId}/takedown`);
+  return api.get<TakedownNotice>(`/api/v1/violations/${violationId}/takedown`);
 }
 
 /**
  * Send takedown notice via email
  */
 export async function sendTakedown(request: SendTakedownRequest): Promise<TakedownNotice> {
-  return api.post<TakedownNotice>(`/api/takedown/${request.takedown_id}/send`, {
+  return api.post<TakedownNotice>(`/api/v1/takedown/${request.takedown_id}/send`, {
     recipient_email: request.recipient_email,
     cc_emails: request.cc_emails,
   });
@@ -88,14 +88,14 @@ export async function updateTakedownStatus(
   takedownId: string,
   status: TakedownNotice['status']
 ): Promise<TakedownNotice> {
-  return api.patch<TakedownNotice>(`/api/takedown/${takedownId}`, { status });
+  return api.patch<TakedownNotice>(`/api/v1/takedown/${takedownId}`, { status });
 }
 
 /**
  * Download takedown notice as PDF
  */
 export async function downloadTakedownPDF(takedownId: string): Promise<Blob> {
-  const response = await fetch(`/api/takedown/${takedownId}/pdf`, {
+  const response = await fetch(`/api/v1/takedown/${takedownId}/pdf`, {
     headers: {
       Authorization: `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('authToken') : ''}`,
     },
@@ -108,7 +108,7 @@ export async function downloadTakedownPDF(takedownId: string): Promise<Blob> {
  * Get takedown statistics
  */
 export async function getTakedownStats(): Promise<TakedownStats> {
-  return api.get<TakedownStats>('/api/takedown/stats');
+  return api.get<TakedownStats>('/api/v1/takedown/stats');
 }
 
 /**
@@ -118,7 +118,7 @@ export async function bulkGenerateTakedowns(
   violationIds: string[],
   senderInfo: GenerateTakedownRequest['sender_info']
 ): Promise<TakedownNotice[]> {
-  return api.post<TakedownNotice[]>('/api/takedown/bulk-generate', {
+  return api.post<TakedownNotice[]>('/api/v1/takedown/bulk-generate', {
     violation_ids: violationIds,
     sender_info: senderInfo,
   });

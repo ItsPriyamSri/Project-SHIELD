@@ -40,35 +40,35 @@ export interface CreateScanRequest {
  * Create a new scan session
  */
 export async function createScan(request: CreateScanRequest): Promise<ScanSession> {
-  return api.post<ScanSession>('/api/scans/', request);
+  return api.post<ScanSession>('/api/v1/scans/start', request);
 }
 
 /**
  * Get scan session by ID
  */
 export async function getScanById(scanId: string): Promise<ScanSession> {
-  return api.get<ScanSession>(`/api/scans/${scanId}`);
+  return api.get<ScanSession>(`/api/v1/scans/${scanId}`);
 }
 
 /**
  * Get all scans for current user
  */
 export async function getUserScans(): Promise<ScanSession[]> {
-  return api.get<ScanSession[]>('/api/scans/');
+  return api.get<ScanSession[]>('/api/v1/scans/');
 }
 
 /**
  * Start a scan (trigger processing)
  */
 export async function startScan(scanId: string): Promise<ScanSession> {
-  return api.post<ScanSession>(`/api/scans/${scanId}/start`);
+  return api.post<ScanSession>(`/api/v1/scans/${scanId}/start`);
 }
 
 /**
  * Cancel a running scan
  */
 export async function cancelScan(scanId: string): Promise<void> {
-  return api.post(`/api/scans/${scanId}/cancel`);
+  return api.post(`/api/v1/scans/${scanId}/cancel`);
 }
 
 /**
@@ -81,7 +81,7 @@ export function connectToScanProgress(
   onClose?: (event: CloseEvent) => void
 ): WebSocket {
   return api.ws(
-    `/api/scans/${scanId}/progress`,
+    `/api/v1/scans/${scanId}/progress`,
     onProgress,
     onError,
     onClose
@@ -97,7 +97,7 @@ export async function getScanStats(): Promise<{
   violations_found: number;
   average_scan_time: number;
 }> {
-  return api.get('/api/scans/stats');
+  return api.get('/api/v1/scans/stats');
 }
 
 const scansService = {

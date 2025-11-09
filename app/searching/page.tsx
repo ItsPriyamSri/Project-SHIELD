@@ -1,20 +1,28 @@
 "use client"
 
 import { useEffect, useState, useRef } from "react"
-import { useRouter } from "next/navigation"
-import { Search, Loader2, FileText, Image, Video, Shield, Globe, Database, Server } from "lucide-react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { Search, Loader2, FileText, Image, Video, Shield, Globe, Database, Server, AlertCircle } from "lucide-react"
 import { Navbar } from "@/components/layout/navbar"
 import { PageHeader } from "@/components/ui/page-header"
 import { Button } from "@/components/ui/button"
+import { scansService, filesService } from "@/lib/services"
+import type { ScanSession, UploadedFile } from "@/lib/services"
 
 export default function SearchingPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const scanId = searchParams.get('scanId')
+  
   const [progress, setProgress] = useState(0)
   const [currentAction, setCurrentAction] = useState("Initializing scan...")
   const [scannedSites, setScannedSites] = useState(0)
   const [matchesFound, setMatchesFound] = useState(0)
   const [mounted, setMounted] = useState(false)
-  const intervalRef = useRef<NodeJS.Timeout | null>(null)
+  const [error, setError] = useState<string>("")
+  const [scanFiles, setScanFiles] = useState<UploadedFile[]>([])
+  const [scanSession, setScanSession] = useState<ScanSession | null>(null)
+  const wsRef = useRef<WebSocket | null>(null)
   const [scanSteps, setScanSteps] = useState([
     { name: "Content Analysis", completed: false, icon: <FileText className="h-4 w-4" /> },
     { name: "Social Media Scan", completed: false, icon: <Globe className="h-4 w-4" /> },
@@ -24,73 +32,191 @@ export default function SearchingPage() {
 
   useEffect(() => {
     setMounted(true)
+    
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
+      // Clean up WebSocket connection on unmount
+      if (wsRef.current) {
+        wsRef.current.close()
       }
     }
   }, [])
 
-  // Simulate scanning progress
+  // Fetch scan session and files
   useEffect(() => {
-    if (!mounted) return
+    if (!mounted || !scanId) return
 
-    intervalRef.current = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          if (intervalRef.current) {
-            clearInterval(intervalRef.current)
+    const fetchScanData = async () => {
+      try {
+        // Get scan session details
+        const scan = await scansService.getScanById(scanId)
+        setScanSession(scan)
+        setProgress(scan.progress || 0)
+        setCurrentAction(scan.current_stage || "Initializing scan...")
+        setMatchesFound(scan.violations_found || 0)
+
+        // Fetch files being scanned
+        const filePromises = scan.file_ids.map(id => filesService.getFileById(id))
+        const files = await Promise.all(filePromises)
+        setScanFiles(files)
+
+      } catch (err) {
+        console.error("Failed to fetch scan data:", err)
+        setError("Failed to load scan information. Redirecting...")
+        setTimeout(() => router.push("/upload"), 3000)
+      }
+    }
+
+    fetchScanData()
+  }, [mounted, scanId, router])
+
+  // Connect to WebSocket for real-time updates
+  useEffect(() => {
+    if (!mounted || !scanId) return
+
+    try {
+      const ws = scansService.connectToScanProgress(
+        scanId,
+        (progressData) => {
+          // Update progress from WebSocket
+          setProgress(progressData.progress || 0)
+          setCurrentAction(progressData.message || progressData.stage || "Processing...")
+          setScannedSites(progressData.sites_scanned || 0)
+          setMatchesFound(progressData.matches_found || 0)
+
+          // Update scan steps based on stage
+          updateScanSteps(progressData.stage, progressData.progress)
+
+          // If completed, redirect to violations
+          if (progressData.status === 'completed' || progressData.progress >= 100) {
+            setTimeout(() => {
+              router.push("/violations")
+            }, 2000)
           }
-          setTimeout(() => {
-            router.push("/violations")
-          }, 1500)
-          return 100
+        },
+        (error) => {
+          console.error("WebSocket error:", error)
+          // Fall back to polling if WebSocket fails
+          startPolling()
+        },
+        (event) => {
+          console.log("WebSocket closed:", event)
         }
-        return prev + 1
-      })
+      )
 
-      setScannedSites((prev) => prev + Math.floor(Math.random() * 5) + 1)
+      wsRef.current = ws
 
-      if (progress > 30 && progress < 90 && Math.random() > 0.85) {
-        setMatchesFound((prev) => prev + 1)
+      return () => {
+        if (ws) {
+          ws.close()
+        }
       }
-    }, 120)
-
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-      }
+    } catch (err) {
+      console.error("Failed to connect WebSocket:", err)
+      startPolling()
     }
-  }, [progress, router, mounted])
+  }, [mounted, scanId, router])
 
-  // Update current action based on progress
-  useEffect(() => {
-    if (!mounted) return
+  // Fallback polling if WebSocket fails
+  const startPolling = () => {
+    const pollInterval = setInterval(async () => {
+      if (!scanId) return
 
-    if (progress < 10) {
-      setCurrentAction("Initializing scan...")
-    } else if (progress < 30) {
-      setCurrentAction("Analyzing content fingerprints...")
-      setScanSteps((prev) => prev.map((step, i) => (i === 0 ? { ...step, completed: true } : step)))
-    } else if (progress < 50) {
-      setCurrentAction("Scanning social media platforms...")
-      setScanSteps((prev) => prev.map((step, i) => (i <= 1 ? { ...step, completed: true } : step)))
-    } else if (progress < 70) {
-      setCurrentAction("Searching file sharing websites...")
-      setScanSteps((prev) => prev.map((step, i) => (i <= 2 ? { ...step, completed: true } : step)))
-    } else if (progress < 90) {
-      setCurrentAction("Checking content marketplaces...")
-      setScanSteps((prev) => prev.map((step, i) => ({ ...step, completed: true })))
+      try {
+        const scan = await scansService.getScanById(scanId)
+        setProgress(scan.progress || 0)
+        setCurrentAction(scan.current_stage || "Processing...")
+        setMatchesFound(scan.violations_found || 0)
+
+        if (scan.status === 'completed' || (scan.progress && scan.progress >= 100)) {
+          clearInterval(pollInterval)
+          setTimeout(() => router.push("/violations"), 2000)
+        }
+      } catch (err) {
+        console.error("Polling error:", err)
+      }
+    }, 2000)
+
+    return () => clearInterval(pollInterval)
+  }
+
+  // Update scan steps based on progress
+  const updateScanSteps = (stage: string, progressValue: number) => {
+    const stageMap: { [key: string]: number } = {
+      'content_analysis': 0,
+      'analyzing': 0,
+      'social_media': 1,
+      'file_sharing': 2,
+      'marketplace': 3,
+      'completed': 4
+    }
+
+    const currentStageIndex = stageMap[stage.toLowerCase()] ?? -1
+
+    setScanSteps(prev => prev.map((step, index) => ({
+      ...step,
+      completed: index < currentStageIndex || (progressValue >= (index + 1) * 25)
+    })))
+  }
+
+  // Get file icon based on content type
+  const getFileIcon = (contentType: string) => {
+    if (contentType.startsWith('image/')) {
+      return <Image className="h-5 w-5 text-teal-400" />
+    } else if (contentType.startsWith('video/')) {
+      return <Video className="h-5 w-5 text-purple-400" />
     } else {
-      setCurrentAction("Finalizing results...")
+      return <FileText className="h-5 w-5 text-red-400" />
     }
-  }, [progress, mounted])
+  }
 
-  const files = [
-    { name: "company-logo.png", type: "image", size: "1.2 MB" },
-    { name: "product-video.mp4", type: "video", size: "24.5 MB" },
-    { name: "whitepaper.pdf", type: "document", size: "3.8 MB" },
-  ]
+  // Format file size
+  const formatFileSize = (bytes: number) => {
+    return (bytes / 1024 / 1024).toFixed(2) + ' MB'
+  }
+
+  // Show error state
+  if (error) {
+    return (
+      <div className="min-h-screen bg-[#0a0118] text-white relative">
+        <div className="cyber-grid"></div>
+        <Navbar />
+        <main className="container py-12 relative z-10">
+          <div className="flex items-center justify-center min-h-[60vh]">
+            <div className="bg-red-900/20 border border-red-800 rounded-lg p-8 max-w-md text-center">
+              <AlertCircle className="h-12 w-12 text-red-400 mx-auto mb-4" />
+              <h2 className="text-xl font-bold mb-2">Scan Error</h2>
+              <p className="text-gray-300">{error}</p>
+            </div>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  // Show error if no scanId
+  if (!scanId && mounted) {
+    return (
+      <div className="min-h-screen bg-[#0a0118] text-white relative">
+        <div className="cyber-grid"></div>
+        <Navbar />
+        <main className="container py-12 relative z-10">
+          <div className="flex items-center justify-center min-h-[60vh]">
+            <div className="bg-yellow-900/20 border border-yellow-800 rounded-lg p-8 max-w-md text-center">
+              <AlertCircle className="h-12 w-12 text-yellow-400 mx-auto mb-4" />
+              <h2 className="text-xl font-bold mb-2">No Scan ID</h2>
+              <p className="text-gray-300 mb-4">Please upload files to start a scan.</p>
+              <Button
+                onClick={() => router.push("/upload")}
+                className="bg-gradient-to-r from-teal-500 to-purple-600"
+              >
+                Go to Upload
+              </Button>
+            </div>
+          </div>
+        </main>
+      </div>
+    )
+  }
 
   // Return a loading state or null during server-side rendering
   if (!mounted) {
@@ -208,17 +334,22 @@ export default function SearchingPage() {
             <div className="bg-purple-900/20 rounded-lg p-6 border border-purple-800 mb-6 neon-border">
               <h3 className="text-lg font-medium mb-4 text-teal-400">Files Being Scanned</h3>
               <div className="space-y-3">
-                {files.map((file, index) => (
-                  <div key={index} className="flex items-center gap-3 p-3 bg-purple-900/30 rounded-lg hover-card">
-                    {file.type === "image" && <Image className="h-5 w-5 text-teal-400" />}
-                    {file.type === "video" && <Video className="h-5 w-5 text-purple-400" />}
-                    {file.type === "document" && <FileText className="h-5 w-5 text-red-400" />}
-                    <div>
-                      <p className="font-medium">{file.name}</p>
-                      <p className="text-xs text-gray-400">{file.size}</p>
+                {scanFiles.length > 0 ? (
+                  scanFiles.map((file, index) => (
+                    <div key={file.id} className="flex items-center gap-3 p-3 bg-purple-900/30 rounded-lg hover-card">
+                      {getFileIcon(file.content_type)}
+                      <div>
+                        <p className="font-medium">{file.filename}</p>
+                        <p className="text-xs text-gray-400">{formatFileSize(file.size)}</p>
+                      </div>
                     </div>
+                  ))
+                ) : (
+                  <div className="text-center text-gray-400 py-4">
+                    <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2" />
+                    <p className="text-sm">Loading files...</p>
                   </div>
-                ))}
+                )}
               </div>
             </div>
 
@@ -227,11 +358,11 @@ export default function SearchingPage() {
               <div className="space-y-4 text-sm">
                 <div className="flex justify-between hover:translate-x-2 transition-transform">
                   <span className="text-gray-400">Scan Type</span>
-                  <span>Deep Scan</span>
+                  <span>{scanSession?.status === 'processing' ? 'Deep Scan' : 'Standard'}</span>
                 </div>
                 <div className="flex justify-between hover:translate-x-2 transition-transform">
                   <span className="text-gray-400">Match Threshold</span>
-                  <span>75%+</span>
+                  <span>70%+</span>
                 </div>
                 <div className="flex justify-between hover:translate-x-2 transition-transform">
                   <span className="text-gray-400">Platforms</span>
@@ -243,7 +374,7 @@ export default function SearchingPage() {
                 </div>
                 <div className="flex justify-between hover:translate-x-2 transition-transform">
                   <span className="text-gray-400">AI Analysis</span>
-                  <span className="text-teal-400">Enabled</span>
+                  <span className="text-teal-400">Gemini AI</span>
                 </div>
               </div>
             </div>
