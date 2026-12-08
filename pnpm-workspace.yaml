@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - server
+  - web
+onlyBuiltDependencies:
+  - onnxruntime-node
+  - esbuild
