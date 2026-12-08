@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// The web CSP has no 'unsafe-eval': skip zod's Function() probe in browsers (it logs a CSP violation). Server keeps the JIT.
+if (typeof window !== 'undefined') z.config({ jitless: true })
+
 // ---- Enums (mirror CHECK constraints in db/migrations/001_init.sql) ----
 export const WorkspaceMode = z.enum(['creator', 'course', 'catalog'])
 export const Experience = z.enum(['guided', 'pro'])
