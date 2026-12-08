@@ -1,0 +1,53 @@
+/**
+ * Fixture "internet" for local demos and the Playwright happy path. Never used in production
+ * (FIXTURE_SOURCES is refused when NODE_ENV=production).
+ *
+ * Generates a synthetic original clip plus two pirate edits, then serves:
+ *   GET /search            fixture search hits (the `fixture` source adapter reads this)
+ *   GET /watch.html etc.   pirate pages linking the edited clips
+ *   GET /original.mp4      the original, for the test to upload
+ */
+import { execFileSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const PORT = Number(process.env.FIXTURE_PORT ?? 4599)
+const dir = join(import.meta.dirname, '.fixtures')
+mkdirSync(dir, { recursive: true })
+const ff = (...args: string[]) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args])
+const file = (n: string) => join(dir, n)
+
+if (!existsSync(file('original.mp4'))) {
+  ff('-f', 'lavfi', '-i', 'mandelbrot=s=480x270:r=25', '-f', 'lavfi', '-i', 'testsrc2=s=480x270:r=25', '-filter_complex', '[0][1]blend=all_mode=addition,hue=H=t/4', '-t', '40', '-pix_fmt', 'yuv420p', file('original.mp4'))
+  ff('-i', file('original.mp4'), '-vf', 'crop=iw*0.85:ih*0.85,scale=640:-2', '-b:v', '400k', '-pix_fmt', 'yuv420p', file('crop.mp4'))
+  ff('-i', file('original.mp4'), '-vf', 'hflip,eq=saturation=1.4', '-b:v', '500k', '-pix_fmt', 'yuv420p', file('mirror.mp4'))
+  ff('-f', 'lavfi', '-i', 'life=s=480x270:r=25', '-t', '20', '-pix_fmt', 'yuv420p', file('unrelated.mp4'))
+}
+
+const page = (title: string, clip: string) => `<html><head><title>${title}</title></head><body><h1>${title}</h1><video src="/${clip}"></video></body></html>`
+
+const server = createServer((req, res) => {
+  const u = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`)
+  if (u.pathname === '/search') {
+    res.setHeader('content-type', 'application/json')
+    return res.end(JSON.stringify({ hits: [
+      { url: `http://hdmoviezone.localhost:${PORT}/watch.html`, title: 'Night Orbit 2026 HDRip free download', snippet: 'full movie 720p' },
+      { url: `http://filmymirror.localhost:${PORT}/mirror.html`, title: 'Night Orbit full movie WEBRip', snippet: 'watch online' },
+      { url: `http://reactiontube.localhost:${PORT}/other.html`, title: 'Night Orbit trailer reaction', snippet: 'my thoughts' },
+    ] }))
+  }
+  const pages: Record<string, string> = {
+    '/watch.html': page('Night Orbit HDRip', 'crop.mp4'),
+    '/mirror.html': page('Night Orbit WEBRip', 'mirror.mp4'),
+    '/other.html': page('Night Orbit trailer reaction', 'unrelated.mp4'),
+  }
+  if (pages[u.pathname]) { res.setHeader('content-type', 'text/html'); return res.end(pages[u.pathname]) }
+  const clip = u.pathname.slice(1)
+  if (/^(original|crop|mirror|unrelated)\.mp4$/.test(clip)) { res.setHeader('content-type', 'video/mp4'); return res.end(readFileSync(file(clip))) }
+  res.statusCode = 404
+  res.end()
+})
+// Loopback only, on both stacks: `*.localhost` may resolve to ::1. Distinct *.localhost names give separate "sites" for grouping.
+server.listen(PORT, '127.0.0.1')
+createServer((req, res) => server.emit('request', req, res)).listen(PORT, '::1', () => console.log(JSON.stringify({ msg: 'fixture server', url: `http://127.0.0.1:${PORT}` })))

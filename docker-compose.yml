@@ -1,0 +1,60 @@
+# Self-host and local dev. Hosted deploy: see ADR-0007 (Vercel + Railway).
+services:
+  db:
+    image: docker.io/pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: shield
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shield}
+      POSTGRES_DB: shield
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [db:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shield"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    command: ["sh", "-c", "node server/src/migrate.ts && exec node server/src/api.ts"]
+    profiles: [app]
+    env_file: .env
+    environment:
+      NODE_ENV: production # overrides .env: dev login and fixture sources are refused
+      DATABASE_URL: postgres://shield:${POSTGRES_PASSWORD:-shield}@db:5432/shield
+      STORAGE_DRIVER: local
+      STORAGE_DIR: /data/uploads
+      SERVE_WEB: "1"
+    volumes:
+      - uploads:/data/uploads
+      - "${IMPORT_DIR:-./import}:/import:ro"
+    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+
+  worker:
+    build: .
+    command: ["node", "server/src/worker.ts"]
+    profiles: [app]
+    env_file: .env
+    environment:
+      NODE_ENV: production # overrides .env: dev login and fixture sources are refused
+      DATABASE_URL: postgres://shield:${POSTGRES_PASSWORD:-shield}@db:5432/shield
+      STORAGE_DRIVER: local
+      STORAGE_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+      - "${IMPORT_DIR:-./import}:/import:ro"
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+
+  caddy:
+    image: docker.io/library/caddy:2
+    profiles: [tls]
+    command: caddy reverse-proxy --from "${SHIELD_DOMAIN:-localhost}" --to api:8080
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+
+volumes:
+  db:
+  uploads:
+  caddy:
