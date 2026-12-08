@@ -239,10 +239,9 @@ sources turned on.
 
 - On Railway: Postgres with the `vector` extension, a Bucket, and two services
   built from this repo's `Dockerfile`.
-  - `api`: start command `node server/src/api.ts`, pre-deploy
-    `node server/src/migrate.ts`, with a public domain.
-  - `worker`: start command `node server/src/worker.ts`, no public domain,
-    app sleeping off.
+  - `api`: the image's default command runs the migrations, then the API.
+    Give it a public domain.
+  - `worker`: set `SHIELD_ROLE=worker`. No public domain, app sleeping off.
   - Both need `NODE_ENV=production`, `DATABASE_URL`, `SIGNING_SECRET`,
     `PUBLIC_URL=https://<vercel domain>`, `STORAGE_DRIVER=s3` with the `S3_*`
     values from the Bucket, and your source keys.

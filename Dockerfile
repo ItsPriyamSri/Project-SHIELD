@@ -2,7 +2,7 @@
 # so there is no server build step; only the web app is bundled.
 #   api:     node server/src/api.ts      (SERVE_WEB=1 also serves web/dist for self-host)
 #   worker:  node server/src/worker.ts
-#   migrate: node server/src/migrate.ts  (Railway pre-deploy command)
+#   migrate: node server/src/migrate.ts  (run by the default CMD before the API starts)
 
 FROM node:22-bookworm-slim AS build
 RUN corepack enable
@@ -51,4 +51,5 @@ RUN test -f models/sscd_disc_mixup.onnx || node -e "const [u, h, o] = process.ar
 RUN mkdir -p /data/uploads && chown -R node:node /data
 USER node
 EXPOSE 8080
-CMD ["node", "server/src/api.ts"]
+# One image, two roles: SHIELD_ROLE=worker runs the worker; anything else migrates (advisory-locked) and runs the API.
+CMD ["sh", "-c", "if [ \"$SHIELD_ROLE\" = worker ]; then exec node server/src/worker.ts; else node server/src/migrate.ts && exec node server/src/api.ts; fi"]
