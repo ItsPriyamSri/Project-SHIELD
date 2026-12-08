@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Plus, X, Check, Trash2 } from 'lucide-react'
-import { api, useAsset, useMatches, useTerms, type Term } from '../api'
+import { api, frameSrc, useAsset, useMatches, useTerms, type Term } from '../api'
 import { useCtx } from '../lib/ctx'
 import { ago, bytes, host, timecode } from '../lib/format'
 import { verdict } from '../lib/words'
@@ -56,7 +56,7 @@ export default function AssetDetail() {
                 <p className="text-small text-fg-3 num">{a.frame_count} frames fingerprinted{a.kind === 'video' ? ', one per second' : ''}. Copies are compared against these.</p>
                 <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1.5">
                   {a.preview.map((src, i) => (
-                    <li key={src} className="overflow-hidden rounded-[4px] bg-surface"><img src={src} alt={`Frame ${i + 1}`} loading="lazy" className="aspect-video w-full object-cover" /></li>
+                    <li key={src} className="overflow-hidden rounded-[4px] bg-surface"><img src={frameSrc(src)} alt={`Frame ${i + 1}`} loading="lazy" className="aspect-video w-full object-cover" /></li>
                   ))}
                 </ul>
               </>

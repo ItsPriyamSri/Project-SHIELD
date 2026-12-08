@@ -4,7 +4,7 @@ import { DraftNotice, MarkSent, type Scores } from '@shield/shared'
 import { sql } from '../../db.ts'
 import { enqueue } from '../../jobs/queue.ts'
 import { routesFor } from '../../notice/routes.ts'
-import { dmcaNotice } from '../../notice/template.ts'
+import { dmcaNotice } from '@shield/shared'
 import { HttpError, notFound, parse, uid } from '../core.ts'
 
 export const casesRouter = Router()

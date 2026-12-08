@@ -6,8 +6,15 @@ export class ApiError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
+/** Static demo build (ADR-0008): no server; answers come from a recorded snapshot. */
+export const DEMO = import.meta.env.VITE_DEMO === '1'
+
+/** Frame stills: served by the API, or shipped as static files in the demo build. */
+export const frameSrc = (url: string) => (DEMO ? `${url.replace('/api/frames/', '/demo/frames/')}.jpg` : url)
+
 /** Same-origin JSON fetch. Cookies ride along; the server checks Origin on writes. */
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  if (DEMO) return (await import('./demo')).demoApi<T>(path, { method: init.method, json: init.json })
   const { json, ...rest } = init
   const res = await fetch(`/api${path}`, {
     credentials: 'same-origin',

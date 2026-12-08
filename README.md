@@ -8,8 +8,10 @@ original, writes the takedown notice for you, and keeps checking until the
 copy comes down. You send the notice yourself. Shield never sends anything on
 your behalf.
 
-Use it hosted, or run it on your own server so your catalog never leaves the
-building.
+Shield runs on your own machine, with your own API keys, so your catalog never
+leaves the building. To see it first, open the
+[demo](https://shield-piracy.vercel.app): a real scan of *Big Buck Bunny*
+you can click through, with nothing saved and no sign-up.
 
 <p align="center">
   <img src="docs/screenshots/04-home.png" width="49%" alt="Work queue: a pirated copy of Night Orbit next to the original, with 40 seconds of footage matched in order">
@@ -115,9 +117,10 @@ You can switch between Guided (plain words, one step at a time) and Pro
   address and signature. Shield keeps them in the browser's own storage and
   fills them in on your screen. The server stores the notice with placeholders
   and never sees the real values.
-- **Your originals stay where you put them.** On a self-hosted install, the
-  videos, the fingerprints and the matches never leave your server. Shield
-  doesn't send original media or its fingerprints to any third party.
+- **Your originals stay where you put them.** The videos, the fingerprints
+  and the matches never leave the machine Shield runs on. Shield doesn't send
+  original media or its fingerprints to any third party, and the search
+  sources only ever see your search terms.
 - **Suspect pages are treated as hostile.** Shield never renders the HTML it
   fetches; it only reads media links and the title out of it. Every download
   goes through one guarded downloader that blocks private and internal
@@ -131,7 +134,7 @@ You can switch between Guided (plain words, one step at a time) and Pro
 
 <p align="center">
   <img src="docs/screenshots/08-cases.png" width="49%" alt="Cases: each sent notice, its status and when it was last checked">
-  <img src="docs/screenshots/01-sign-in.png" width="49%" alt="Sign in with Google">
+  <img src="docs/screenshots/01-sign-in.png" width="49%" alt="Sign in with the owner password">
 </p>
 
 ## What Shield is not
@@ -142,6 +145,50 @@ their titles. It doesn't watermark your content or watch live streams. If you
 need any of those, you need a different tool, or a lawyer.
 
 ---
+
+## Run it yourself
+
+You need Docker (or Podman) and Git. Everything runs on your computer: the
+database, the fingerprinting and the searches. There is no Shield server to
+send anything to.
+
+```bash
+git clone https://github.com/ItsPriyamSri/Project-SHIELD.git shield && cd shield
+cp .env.example .env
+```
+
+Open `.env` and set four things:
+
+- `OWNER_PASSWORD`: the password you'll sign in with, 12 characters or more.
+- `SIGNING_SECRET`: any long random string (`openssl rand -hex 32` makes one).
+- `PUBLIC_URL=http://localhost:8080`
+- Your search keys. Each one is optional, and a source without a key is
+  simply skipped:
+  - `TINYFISH_API_KEY` searches the web and Telegram. Free at
+    [tinyfish.ai](https://tinyfish.ai).
+  - `YOUTUBE_API_KEY` searches YouTube. Free in Google Cloud: enable
+    *YouTube Data API v3*, then create an API key. The daily quota is
+    about 100 searches.
+  - `SERPAPI_API_KEY` adds Google Lens image search. Paid; leave it empty
+    if you don't need it.
+
+Then start it:
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Open http://localhost:8080 and sign in with your password. The first build
+takes a few minutes: it downloads the fingerprint model and checks its
+SHA-256.
+
+To reach it from other devices, run it on a server and add
+`--profile tls` with `SHIELD_DOMAIN=your.domain` and `TRUST_PROXY=1` for
+automatic HTTPS. Google
+sign-in is there too if you'd rather use it: set `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET`, with the redirect URI
+`$PUBLIC_URL/api/auth/google/callback`, and set `OWNER_EMAIL` to your Google
+address. Only that account can sign in.
 
 ## For developers
 
@@ -209,47 +256,39 @@ notice, case.
 | Folder | What is in it |
 | --- | --- |
 | `web/` | The React app |
-| `server/src/http/` | The API: routes, sessions, Google sign-in, CSRF checks |
+| `server/src/http/` | The API: routes, sessions, sign-in (owner password or Google), CSRF checks |
 | `server/src/jobs/` | The worker's jobs: fingerprint, scan, check a candidate, re-check a case |
 | `server/src/media/` | ffmpeg wrappers, the SSCD model, frame alignment |
 | `server/src/sources/` | One adapter per search source |
 | `server/src/net/download.ts` | The only code allowed to fetch a suspect URL |
 | `packages/shared/` | zod schemas shared by the web app and the server |
 | `db/migrations/` | Plain SQL migrations |
-| `e2e/` | The fixture internet and the Playwright test |
+| `e2e/` | The fixture internet, the Playwright test and the demo recorder |
+| `web/src/demo/` | The static demo's recorded data and in-memory API |
 
 ### Deploy
 
-**Self-host.** One origin; the API also serves the web app.
+**Self-host** is described in [Run it yourself](#run-it-yourself): one
+origin, where the API also serves the web app. Compose always runs it with
+`NODE_ENV=production`, which refuses to start with dev sign-in or the fixture
+sources turned on, or with no sign-in method configured. The image uses
+`models/sscd_disc_mixup.onnx` if you exported one; otherwise it downloads the
+copy published on this repo's v2.0.0 release and checks its SHA-256.
+
+**The demo** on Vercel is a static build of `web/` with no backend
+([ADR-0008](docs/adr/0008-hosted-demo-self-host-product.md)). The API layer
+answers from a snapshot recorded from a real local run, and changes stay in
+the visitor's tab. To re-record it after changing the UI:
 
 ```bash
-cp .env.example .env    # set SIGNING_SECRET, PUBLIC_URL, Google OAuth and POSTGRES_PASSWORD
-docker compose --profile app up -d --build
-docker compose --profile app --profile tls up -d   # optional: Caddy with automatic HTTPS for SHIELD_DOMAIN
+pnpm demo:capture      # with a local instance running; needs OWNER_PASSWORD or DEV_EMAIL
+pnpm build:demo        # what Vercel runs (web/vercel.json)
 ```
 
-The image uses `models/sscd_disc_mixup.onnx` if you exported one. Otherwise it
-downloads the copy published on this repo's v2.0.0 release and checks its
-SHA-256 before using it. Compose always runs the app with
-`NODE_ENV=production`, which refuses to start with dev sign-in or the fixture
-sources turned on.
-
-**Hosted.** The web app goes on Vercel and everything else on Railway
-([ADR-0007](docs/adr/0007-vercel-web-railway-backend.md)).
-
-- On Railway: Postgres with the `vector` extension, a Bucket, and two services
-  built from this repo's `Dockerfile`.
-  - `api`: the image's default command runs the migrations, then the API.
-    Give it a public domain.
-  - `worker`: set `SHIELD_ROLE=worker`. No public domain, app sleeping off.
-  - Both need `NODE_ENV=production`, `DATABASE_URL`, `SIGNING_SECRET`,
-    `PUBLIC_URL=https://<vercel domain>`, `STORAGE_DRIVER=s3` with the `S3_*`
-    values from the Bucket, and your source keys.
-  - The Google OAuth redirect URI is
-    `https://<vercel domain>/api/auth/google/callback`.
-- On Vercel: set the root directory to `web/` and point the `/api/*` rewrite
-  in [web/vercel.json](web/vercel.json) at your Railway API domain. `/api/*` is rewritten there, so the browser sees one
-  origin and the session cookie stays first-party.
+The demo's sample film is *Big Buck Bunny* (© Blender Foundation,
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), standing in for
+your own work. Its "pirate copies" were made locally with ffmpeg and served
+by the fixture internet.
 
 Before any public deployment, check the licence of the SSCD model weights
 (see the PRD, section 17).

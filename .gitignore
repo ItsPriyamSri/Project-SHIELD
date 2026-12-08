@@ -10,4 +10,5 @@ test-results/
 playwright-report/
 *.log
 e2e/.fixtures/
+e2e/.fixtures-film/
 .playwright-mcp/

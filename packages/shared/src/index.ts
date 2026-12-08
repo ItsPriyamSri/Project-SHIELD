@@ -137,3 +137,6 @@ export type Scores = {
 }
 
 export const RELEASE_TAGS = ['HDRip', 'WEB-DL', 'WEBRip', 'CAMRip', 'HDCAM', 'BluRay', '1080p', '720p', '480p', 'telegram', 'download', 'free'] as const
+
+// Notice template: used by the server, and by the static demo build (ADR-0008).
+export { dmcaNotice, type NoticeItem } from './notice.ts'

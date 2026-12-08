@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import type { Scores } from '@shield/shared'
-import type { Pair } from '../api'
+import { frameSrc, type Pair } from '../api'
 import { timecode } from '../lib/format'
 import { Segmented, cx } from './ui'
 
@@ -17,7 +17,7 @@ function Frame({ src, alt, className, style }: { src: string; alt: string; class
       </div>
     )
   }
-  return <img src={src} alt={alt} className={cx('block object-contain bg-black', className)} style={style} onError={() => setBroken(true)} draggable={false} />
+  return <img src={frameSrc(src)} alt={alt} className={cx('block object-contain bg-black', className)} style={style} onError={() => setBroken(true)} draggable={false} />
 }
 
 /** Where the original sits inside the copy, for images matched on a 2x2 tile. */
@@ -116,7 +116,7 @@ export function CompareView({ pairs, kind, scores, durationS, large }: { pairs: 
           {pairs.map((x, j) => (
             <button key={j} role="option" aria-selected={j === i} onClick={() => setI(j)}
               className={cx('relative shrink-0 overflow-hidden rounded-[4px] border transition-colors', j === i ? 'border-accent' : 'border-line hover:border-line-3')}>
-              <img src={x.candidateFrame} alt="" className="h-10 w-16 object-cover bg-black" />
+              <img src={frameSrc(x.candidateFrame)} alt="" className="h-10 w-16 object-cover bg-black" />
               {kind === 'video' ? <span className="absolute bottom-0 right-0 bg-canvas/80 px-1 font-mono text-[10px] num text-fg-2">{timecode(x.assetPos)}</span> : null}
             </button>
           ))}

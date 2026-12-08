@@ -1,4 +1,4 @@
-import type { Scores } from '@shield/shared'
+import type { Scores } from './index.ts'
 
 export type NoticeItem = { url: string; assetTitle: string; evidence: string; scores: Scores }
 

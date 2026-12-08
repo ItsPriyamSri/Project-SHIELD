@@ -18,6 +18,11 @@ const Env = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   AUTH_DEV_LOGIN: bool.default(false),
+  // Only behind a reverse proxy (the compose `tls` profile): otherwise X-Forwarded-For is whatever the client sends.
+  TRUST_PROXY: bool.default(false),
+  // Self-host sign-in for one person, no Google client needed (ADR-0008).
+  OWNER_PASSWORD: z.string().trim().min(12, 'OWNER_PASSWORD must be at least 12 characters').optional(),
+  OWNER_EMAIL: z.string().email().default('owner@localhost'),
 
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_DIR: z.string().default(fromRoot('data/uploads')),
@@ -49,7 +54,8 @@ const Env = z.object({
   DAILY_SCANS: z.coerce.number().default(20),
 })
 
-const parsed = Env.safeParse(process.env)
+// An empty value (`KEY=` as in .env.example) means unset, so defaults and optional checks apply.
+const parsed = Env.safeParse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== '')))
 if (!parsed.success) {
   console.error(JSON.stringify({ level: 'fatal', msg: 'invalid env', issues: parsed.error.issues }))
   process.exit(1)
@@ -65,14 +71,19 @@ if (isProd && (config.AUTH_DEV_LOGIN || config.FIXTURE_SOURCES)) {
   console.error(JSON.stringify({ level: 'fatal', msg: 'AUTH_DEV_LOGIN/FIXTURE_SOURCES are not allowed in production' }))
   process.exit(1)
 }
-if (isProd && !(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET)) {
-  console.error(JSON.stringify({ level: 'fatal', msg: 'GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET are required in production (the only sign-in method)' }))
+export const googleEnabled = Boolean(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET)
+if (isProd && !googleEnabled && !config.OWNER_PASSWORD) {
+  console.error(JSON.stringify({ level: 'fatal', msg: 'Production needs a sign-in method: set OWNER_PASSWORD, or GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET' }))
   process.exit(1)
 }
 if (config.STORAGE_DRIVER === 's3' && !(config.S3_ENDPOINT && config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY)) {
   console.error(JSON.stringify({ level: 'fatal', msg: 'STORAGE_DRIVER=s3 needs S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY' }))
   process.exit(1)
 }
+if (isProd && googleEnabled && config.OWNER_EMAIL === 'owner@localhost') {
+  console.error(JSON.stringify({ level: 'fatal', msg: 'Google sign-in only admits OWNER_EMAIL: set it to your Google address' }))
+  process.exit(1)
+}
 if (isProd && new URL(config.PUBLIC_URL).hostname === 'localhost') {
-  console.error(JSON.stringify({ level: 'warn', msg: 'PUBLIC_URL is localhost in production: OAuth redirects and the CSRF origin check will only accept localhost' }))
+  console.error(JSON.stringify({ level: 'warn', msg: 'PUBLIC_URL is localhost in production: the CSRF origin check (and Google redirects) will only accept http(s)://localhost. Set it to the address you open Shield at.' }))
 }

@@ -1,6 +1,6 @@
 # ADR-0007: Web on Vercel, API + worker + Postgres on Railway
 
-- Status: accepted
+- Status: superseded by ADR-0008 (hosted instance retired 2026-12-08)
 - Date: 2026-12-07
 - Replaces: the "one VPS with docker compose" deploy line in PRD §10.1 (hosted instance only; self-host is unchanged)
 

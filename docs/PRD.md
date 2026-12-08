@@ -8,6 +8,8 @@
 | **Platform** | Web app (desktop Chrome first), self-hostable |
 | **Licence** | Open source (Apache-2.0) |
 
+> **Update 2026-12-08 ([ADR-0008](adr/0008-hosted-demo-self-host-product.md)):** there is no hosted instance. The public site is a static demo; Shield runs self-hosted with the user's own keys, and self-hosters can sign in with an owner password. "Hosted Creator mode" below is kept for history.
+
 > **One-liner:** Shield finds pirated copies of your videos and images across the web, proves the match with visual fingerprints, and drafts the takedown notice for you to send. Use it hosted, or run it on your own server so your catalog never leaves the building.
 
 > **Why v2:** v1 was scoped for a Firebase hackathon (Firebase AI Logic, Gemini Nano, App Check). That event is dropped. v2 keeps the product idea and picks the stack on merit: one language end to end, few moving parts, every component explainable. Decisions are recorded in [`docs/adr/`](adr/).
@@ -298,7 +300,7 @@ After a notice is marked sent, the re-check job fetches the URL on a schedule: *
 | Jobs | `jobs` table, workers claim with `SELECT … FOR UPDATE SKIP LOCKED`; scheduler sets `run_at` |
 | Auth | Google OAuth (authorization code flow), server sessions in Postgres, httpOnly cookies |
 | Storage | Railway Bucket, S3-compatible, browser uploads via presigned `PUT` (hosted) / local disk volume (Self-host), behind one small interface |
-| Deploy | Hosted: **Vercel** serves the static SPA and rewrites `/api/*` to **Railway** (`api` + `worker` from one Dockerfile, `pgvector/pgvector` Postgres, Bucket). Self-host: same image in docker compose, API serves the SPA, optional Caddy (ADR-0007) |
+| Deploy | Self-host: docker compose (`api` + `worker` from one Dockerfile, `pgvector/pgvector` Postgres), the API serves the SPA, optional Caddy. Public demo: static SPA build on **Vercel** with recorded data, no backend (ADR-0008, superseding ADR-0007) |
 | Tests | Vitest (unit + fingerprint robustness suite), Supertest for API, one Playwright happy path |
 
 ### 10.2 Repo layout (pnpm workspace)
@@ -314,7 +316,7 @@ db/migrations/    SQL migrations
 models/           SSCD ONNX file (downloaded by script, not committed) + export script
 docker-compose.yml   self-host (and local dev db)
 Dockerfile           one image, two start commands (api, worker)
-web/vercel.json      /api/* rewrite to Railway + SPA fallback
+web/vercel.json      static demo build (VITE_DEMO=1) + SPA fallback
 ```
 
 ### 10.3 Scan pipeline (worker)

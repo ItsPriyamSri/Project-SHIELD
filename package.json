@@ -12,7 +12,9 @@
     "lint": "eslint .",
     "test": "pnpm -r test",
     "migrate": "pnpm --filter ./server migrate",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "demo:capture": "node e2e/capture-demo.ts",
+    "build:demo": "VITE_DEMO=1 pnpm --filter @shield/web build"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

@@ -17,7 +17,7 @@ import { casesRouter } from './routes/cases.ts'
 export function createApp() {
   const app = express()
   app.disable('x-powered-by')
-  app.set('trust proxy', 1) // one hop: Vercel rewrite / Caddy
+  app.set('trust proxy', config.TRUST_PROXY ? 1 : false) // one hop (Caddy) when set; req.ip keys the password limiter
 
   app.get('/healthz', async (_req, res) => {
     try {
@@ -45,7 +45,7 @@ export function createApp() {
   // Self-host: serve the built SPA from the same origin (ADR-0007).
   const webDist = resolve(import.meta.dirname, '../../../web/dist')
   if (config.SERVE_WEB && existsSync(webDist)) {
-    // Same headers web/vercel.json sets on the hosted build (there connect-src also allows https: for presigned S3 uploads).
+    // Security headers for the self-hosted SPA (the Vercel demo sets its own, stricter set in web/vercel.json).
     app.use((_req, res, next) => {
       res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com")
       res.setHeader('x-frame-options', 'DENY')

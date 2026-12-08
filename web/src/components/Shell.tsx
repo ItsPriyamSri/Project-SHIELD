@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { Inbox, Layers, FolderOpen, Briefcase, Radar, Settings, Search, PanelLeftClose, PanelLeft, ScanSearch, Server, Cloud, Keyboard } from 'lucide-react'
 import type { Me } from '@shield/shared'
-import { useAssets, useCases, useMatches, useStartScan, useUpdateMe, useScans } from '../api'
+import { DEMO, useAssets, useCases, useMatches, useStartScan, useUpdateMe, useScans } from '../api'
 import { words } from '../lib/words'
 import { host } from '../lib/format'
 import { Button, Kbd, LocalBadge, cx, useKeys, useToast } from './ui'
@@ -31,6 +31,8 @@ export function ScanButton({ size = 'md' }: { size?: 'sm' | 'md' }) {
     </Button>
   )
 }
+
+const REPO_SELF_HOST = 'https://github.com/ItsPriyamSri/Project-SHIELD#run-it-yourself'
 
 export function Shell({ me }: { me: Me }) {
   const [wide, setWide] = useState(() => localStorage.getItem('nav') !== 'collapsed')
@@ -96,15 +98,21 @@ export function Shell({ me }: { me: Me }) {
         <div className={cx('mt-auto flex flex-col gap-2 border-t border-line p-3 text-cap text-fg-3', collapsed && 'items-center px-0')}>
           {!collapsed ? (
             <>
-              {me.instance.selfHosted ? <LocalBadge>Self-hosted</LocalBadge> : <span className="inline-flex items-center gap-1.5"><Cloud className="size-3.5" aria-hidden />Hosted</span>}
+              {DEMO ? <span className="inline-flex items-center gap-1.5"><Cloud className="size-3.5" aria-hidden />Demo</span> : me.instance.selfHosted ? <LocalBadge>Self-hosted</LocalBadge> : <span className="inline-flex items-center gap-1.5"><Cloud className="size-3.5" aria-hidden />Hosted</span>}
               <span className="truncate" title={me.email}>{me.email}</span>
               <button onClick={() => setHelp(true)} className="inline-flex items-center gap-1.5 self-start hover:text-fg"><Keyboard className="size-3.5" aria-hidden />Shortcuts <Kbd>?</Kbd></button>
             </>
-          ) : me.instance.selfHosted ? <Server className="size-4 text-local-text" aria-label="Self-hosted" /> : <Cloud className="size-4" aria-label="Hosted" />}
+          ) : DEMO ? <Cloud className="size-4" aria-label="Demo" /> : me.instance.selfHosted ? <Server className="size-4 text-local-text" aria-label="Self-hosted" /> : <Cloud className="size-4" aria-label="Hosted" />}
         </div>
       </nav>
 
       <main id="main" className="min-w-0 flex-1 overflow-y-auto" tabIndex={-1}>
+        {DEMO ? (
+          <p className="border-b border-line bg-surface px-6 py-2 text-small text-fg-2">
+            Demo with sample data from a real run. Nothing you do here is saved or sent anywhere.{' '}
+            <a href={REPO_SELF_HOST} className="font-medium text-accent-text hover:underline">Run Shield yourself</a> to scan your own media.
+          </p>
+        ) : null}
         <Outlet context={{ me, w }} />
       </main>
 

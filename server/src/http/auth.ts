@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
-import { config, isProd } from '../config.ts'
+import { config, googleEnabled, isProd } from '../config.ts'
 import { sql } from '../db.ts'
 import { log } from '../log.ts'
 import { HttpError, parse, uid } from './core.ts'
@@ -92,19 +92,70 @@ authRouter.get('/auth/google/callback', async (req, res) => {
   const infoRes = await fetch(USERINFO_URL, { headers: { authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(10_000) })
   const info = parse(UserInfo, await infoRes.json())
   if (!info.email_verified) throw new HttpError(403, 'Your Google email is not verified')
+  // Self-hosted instance belongs to one person (ADR-0008): no open registration on the owner's keys and disk.
+  const email = info.email.toLowerCase()
+  if (email !== config.OWNER_EMAIL.toLowerCase()) {
+    log.warn('google sign-in refused: not the owner email')
+    throw new HttpError(403, 'This Shield instance belongs to someone else.')
+  }
+  // Keyed on email so a row made by password sign-in is linked, not duplicated (email is UNIQUE).
   const [user] = await sql<{ id: string }[]>`
-    INSERT INTO users (email, name, google_sub) VALUES (${info.email.toLowerCase()}, ${info.name ?? ''}, ${info.sub})
-    ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name
+    INSERT INTO users (email, name, google_sub) VALUES (${email}, ${info.name ?? ''}, ${info.sub})
+    ON CONFLICT (email) DO UPDATE SET google_sub = EXCLUDED.google_sub, name = EXCLUDED.name
+    WHERE users.google_sub IS NULL OR users.google_sub = EXCLUDED.google_sub
     RETURNING id`
-  await createSession(res, user!.id)
+  if (!user) throw new HttpError(403, 'This email is linked to a different Google account.')
+  await createSession(res, user.id)
   res.redirect('/')
+})
+
+const devLoginAllowed = () =>
+  config.AUTH_DEV_LOGIN && !isProd && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(config.PUBLIC_URL).hostname)
+
+authRouter.get('/auth/methods', (_req, res) => {
+  res.json({ google: googleEnabled, password: Boolean(config.OWNER_PASSWORD), dev: devLoginAllowed() })
+})
+
+// Owner password (self-host, one person). Failures are counted per client IP so a stranger can't lock the
+// owner out, with a global ceiling as a backstop against guesses spread over many IPs.
+// ponytail: in-process counters; a shared store is only needed with several API replicas.
+const WINDOW_MS = 15 * 60_000
+const PER_IP = 10
+const GLOBAL = 100
+const failures = new Map<string, number[]>()
+const digest = (s: string) => createHash('sha256').update(s).digest()
+authRouter.post('/auth/password', async (req, res) => {
+  if (!config.OWNER_PASSWORD) throw new HttpError(404, 'Not found')
+  const now = Date.now()
+  let total = 0
+  for (const [k, ts] of failures) {
+    const live = ts.filter((t) => t > now - WINDOW_MS)
+    if (live.length) failures.set(k, live)
+    else failures.delete(k)
+    total += live.length
+  }
+  const ip = req.ip ?? 'unknown'
+  if ((failures.get(ip)?.length ?? 0) >= PER_IP || total >= GLOBAL) {
+    throw new HttpError(429, 'Too many wrong passwords. Wait 15 minutes and try again.')
+  }
+  const { password } = parse(z.object({ password: z.string().max(1024) }).strict(), req.body)
+  if (!timingSafeEqual(digest(password), digest(config.OWNER_PASSWORD))) {
+    failures.set(ip, [...(failures.get(ip) ?? []), now])
+    log.warn('owner password sign-in failed', { ip, recentFromIp: failures.get(ip)!.length, recentTotal: total + 1 })
+    throw new HttpError(401, 'Wrong password')
+  }
+  const email = config.OWNER_EMAIL.toLowerCase()
+  const [user] = await sql<{ id: string }[]>`
+    INSERT INTO users (email, name) VALUES (${email}, ${'Owner'})
+    ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id`
+  await createSession(res, user!.id)
+  res.json({ ok: true })
 })
 
 // Test/dev only: refused at startup in production (config.ts) and here again.
 authRouter.post('/auth/dev', async (req, res) => {
   // Anyone can claim any email here, so it only works on a local instance even if misconfigured.
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(config.PUBLIC_URL).hostname)
-  if (!config.AUTH_DEV_LOGIN || isProd || !local) throw new HttpError(404, 'Not found')
+  if (!devLoginAllowed()) throw new HttpError(404, 'Not found')
   const { email } = parse(z.object({ email: z.string().email() }).strict(), req.body)
   const [user] = await sql<{ id: string }[]>`
     INSERT INTO users (email, name) VALUES (${email.toLowerCase()}, ${email.split('@')[0]!})

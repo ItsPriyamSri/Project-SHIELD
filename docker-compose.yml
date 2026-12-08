@@ -1,4 +1,4 @@
-# Self-host and local dev. Hosted deploy: see ADR-0007 (Vercel + Railway).
+# Self-host and local dev (ADR-0008). Set OWNER_PASSWORD, SIGNING_SECRET and PUBLIC_URL=http://localhost:8080 in .env.
 services:
   db:
     image: docker.io/pgvector/pgvector:pg18
