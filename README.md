@@ -247,9 +247,8 @@ sources turned on.
     values from the Bucket, and your source keys.
   - The Google OAuth redirect URI is
     `https://<vercel domain>/api/auth/google/callback`.
-- On Vercel: set the root directory to `web/` and replace
-  `REPLACE_WITH_RAILWAY_API_DOMAIN` in [web/vercel.json](web/vercel.json) with
-  the Railway API domain. `/api/*` is rewritten there, so the browser sees one
+- On Vercel: set the root directory to `web/` and point the `/api/*` rewrite
+  in [web/vercel.json](web/vercel.json) at your Railway API domain. `/api/*` is rewritten there, so the browser sees one
   origin and the session cookie stays first-party.
 
 Before any public deployment, check the licence of the SSCD model weights
