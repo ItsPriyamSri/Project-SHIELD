@@ -228,8 +228,9 @@ docker compose --profile app up -d --build
 docker compose --profile app --profile tls up -d   # optional: Caddy with automatic HTTPS for SHIELD_DOMAIN
 ```
 
-Put the exported `models/sscd_disc_mixup.onnx` in `models/` before you build;
-the image copies it in. Compose always runs the app with
+The image uses `models/sscd_disc_mixup.onnx` if you exported one. Otherwise it
+downloads the copy published on this repo's v2.0.0 release and checks its
+SHA-256 before using it. Compose always runs the app with
 `NODE_ENV=production`, which refuses to start with dev sign-in or the fixture
 sources turned on.
 

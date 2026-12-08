@@ -39,8 +39,15 @@ COPY server/package.json server/
 COPY server/src server/src
 COPY db/migrations db/migrations
 COPY --from=build /app/web/dist web/dist
-# The SSCD model is not in git. Export it into models/ before building, or mount it at MODEL_PATH.
+# The SSCD model is not in git. If models/ has no exported copy, fetch the published one and check its hash.
+ARG SSCD_URL=https://github.com/ItsPriyamSri/Project-SHIELD/releases/download/v2.0.0/sscd_disc_mixup.onnx
+ARG SSCD_SHA256=3bef306171fe2662cad363a92be84999735630a4880a6822696f105e04bcdac9
 COPY models/ models/
+RUN test -f models/sscd_disc_mixup.onnx || node -e "const [u, h, o] = process.argv.slice(1); \
+  fetch(u).then((r) => { if (!r.ok) throw new Error('model download failed: ' + r.status); return r.arrayBuffer() }).then((b) => { \
+  const buf = Buffer.from(b), d = require('node:crypto').createHash('sha256').update(buf).digest('hex'); \
+  if (d !== h) throw new Error('model checksum mismatch: ' + d); require('node:fs').writeFileSync(o, buf) })" \
+  "$SSCD_URL" "$SSCD_SHA256" models/sscd_disc_mixup.onnx
 RUN mkdir -p /data/uploads && chown -R node:node /data
 USER node
 EXPOSE 8080
