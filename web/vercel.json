@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["iad1"],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://REPLACE_WITH_RAILWAY_API_DOMAIN/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://api-production-1f5124b8.up.railway.app/api/:path*" },
     { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ],
   "headers": [
